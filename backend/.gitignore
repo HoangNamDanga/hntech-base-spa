@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.lock
+# Cấu hình cá nhân (KHÔNG ĐƯỢC ĐẨY LÊN GIT)
+appsettings.Development.json
+# Nếu bạn có thêm file .env hoặc các file mật khẩu khác, hãy thêm vào đây

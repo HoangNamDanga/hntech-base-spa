@@ -1,0 +1,12 @@
+# --- CẤU HÌNH MÔI TRƯỜNG ---
+# Bỏ qua file .env ở mọi cấp độ thư mục
+.env
+
+# --- CẤU HÌNH HỆ THỐNG ---
+.DS_Store
+Thumbs.db
+
+# --- CÁC THƯ MỤC CHUNG ---
+/bin
+/obj
+/node_modules

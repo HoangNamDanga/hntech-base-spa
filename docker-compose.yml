@@ -1,0 +1,65 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: spa_base_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME:-SpaBaseDB}
+    ports:
+      - "${DB_PORT:-5437}:5432"
+    volumes:
+      - spa_base_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${DB_USER:-admin} -d ${DB_NAME:-SpaBaseDB}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: HNTech.Core.Api/Dockerfile
+    container_name: spa_base_backend
+    restart: unless-stopped
+    ports:
+      - "${BE_PORT:-5077}:80"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__DefaultConnection=Host=postgres;Port=5432;Database=${DB_NAME:-SpaBaseDB};Username=${DB_USER:-admin};Password=${DB_PASSWORD}
+      - Jwt__Key=${JWT_KEY}
+      - Jwt__Issuer=${JWT_ISSUER:-HNTechSpaBase}
+      - Jwt__Audience=${JWT_AUDIENCE:-HNTechSpaBaseClients}
+      - AdminSettings__Username=${ADMIN_USERNAME:-admin}
+      - AdminSettings__Email=${ADMIN_EMAIL:-admin@example.com}
+      - AdminSettings__Password=${ADMIN_PASSWORD:-Amin@123!!}
+      - AdminSettings__FullName=${ADMIN_FULLNAME:-Quản trị viên}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:5077}
+        NEXT_PUBLIC_FEATURE_CART: ${NEXT_PUBLIC_FEATURE_CART:-true}
+    container_name: spa_base_frontend
+    restart: unless-stopped
+    ports:
+      - "${FE_PORT:-3002}:3000"
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:5077}
+      - NEXT_PUBLIC_FEATURE_CART=${NEXT_PUBLIC_FEATURE_CART:-true}
+    depends_on:
+      - backend
+
+volumes:
+  spa_base_pgdata:
