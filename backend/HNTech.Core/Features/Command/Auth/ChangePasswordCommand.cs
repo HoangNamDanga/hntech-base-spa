@@ -1,8 +1,8 @@
-﻿using HNTech.Core.AgencyMaster.API.HNTechEdu.Core.Infrastructure;
-using HNTech.Core.Services.Interfaces;
+﻿using HNTech.Core.Services.Interfaces;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using HNTech.Core.Data;
+using HNTech.Core.Exceptions;
 
 namespace HNTech.Core.Features.Command.Auth;
 

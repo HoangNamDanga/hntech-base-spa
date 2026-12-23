@@ -1,5 +1,4 @@
-﻿using HNTech.Core.AgencyMaster.API.HNTechEdu.Core.Infrastructure;
-using HNTech.Core.Data;
+﻿using HNTech.Core.Data;
 using HNTech.Core.Entities;
 using HNTech.Core.Services.Interfaces;
 using Microsoft.Extensions.Configuration;
@@ -15,6 +14,7 @@ using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using HNTech.Core.DTOs.Auth;
 using System.Security.Cryptography;
+using HNTech.Core.Exceptions;
 
 namespace HNTech.Core.Services.Implementations
 {

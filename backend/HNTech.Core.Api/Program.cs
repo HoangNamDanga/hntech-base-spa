@@ -1,7 +1,10 @@
 using HNTech.Core; // ?? dùng ???c AddApplicationServices
+using HNTech.Core.Api.Hubs;
+using HNTech.Core.Api.Services;
 using HNTech.Core.Data;
 using HNTech.Core.Exceptions;
 using HNTech.Core.Services.Implementations;
+using HNTech.Core.Services.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -42,12 +45,26 @@ builder.Services.AddControllers() // ?? hi?n th? các l?i ti?ng vi?t
         options.JsonSerializerOptions.Encoder = System.Text.Encodings.Web.JavaScriptEncoder.Create(System.Text.Unicode.UnicodeRanges.All);
     }); builder.Services.AddOpenApi();
 
+builder.Services.AddSignalR();
+
+
 // Database
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
 // ??ng ký toàn b? Services t? layer Core (G?n gàng!)
 builder.Services.AddApplicationServices();
+
+// Publisher realtime cho NotificationService (n?m ? Api ?? g?i IHubContext<NotificationHub>)
+builder.Services.AddScoped<INotificationRealtimePublisher, SignalRNotificationPublisher>();
+
+var jwtKey = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Missing Jwt:Key configuration.");
+
+builder.Services.Configure<TelegramNotifyOptions>(
+    builder.Configuration.GetSection("TelegramNotify"));
+builder.Services.AddHttpClient<ITelegramBookingNotifier, TelegramBookingNotifier>();
+
 
 // Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -61,7 +78,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidateIssuerSigningKey = true,
             ValidIssuer = builder.Configuration["Jwt:Issuer"],
             ValidAudience = builder.Configuration["Jwt:Audience"],
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(builder.Configuration["Jwt:Key"]))
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    path.StartsWithSegments("/hubs/notifications"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
         };
     });
 
@@ -117,5 +151,5 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
-
+app.MapHub<NotificationHub>("/hubs/notifications");
 app.Run();

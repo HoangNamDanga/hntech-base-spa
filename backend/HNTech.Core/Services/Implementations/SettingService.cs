@@ -1,5 +1,4 @@
 ﻿using AutoMapper;
-using HNTech.Core.AgencyMaster.API.HNTechEdu.Core.Infrastructure;
 using HNTech.Core.Data;
 using HNTech.Core.DTOs.Setting;
 using HNTech.Core.Entities;

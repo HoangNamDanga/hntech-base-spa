@@ -1,10 +1,12 @@
 ﻿using AutoMapper;
 using AutoMapper.QueryableExtensions;
 using HNTech.Core.Data;
+using HNTech.Core.DTOs.Notifications;
 using HNTech.Core.DTOs.Orders;
 using HNTech.Core.Entities;
 using HNTech.Core.Services.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace HNTech.Core.Services.Implementations
 {
@@ -12,11 +14,22 @@ namespace HNTech.Core.Services.Implementations
     {
         private readonly ApplicationDbContext _db;
         private readonly IMapper _mapper;
+        private readonly INotificationService _notificationService;
+        private readonly ILogger<OrderService> _logger;
+        private readonly ITelegramBookingNotifier? _telegramNotifier;
 
-        public OrderService(ApplicationDbContext db, IMapper mapper)
+        public OrderService(
+            ApplicationDbContext db,
+            IMapper mapper,
+            INotificationService notificationService,
+            ILogger<OrderService> logger,
+            ITelegramBookingNotifier? telegramNotifier = null)
         {
             _db = db;
             _mapper = mapper;
+            _notificationService = notificationService;
+            _logger = logger;
+            _telegramNotifier = telegramNotifier;
         }
 
         public async Task<List<OrderDto>> GetAllAsync(
@@ -98,7 +111,6 @@ namespace HNTech.Core.Services.Implementations
             if (dto.ShippingFee < 0 || dto.DiscountAmount < 0)
                 throw new InvalidOperationException("Phí vận chuyển hoặc tiền giảm giá không hợp lệ.");
 
-            // Gộp các dòng trùng ProductId nếu khách gửi nhiều lần cùng 1 sản phẩm
             var groupedItems = dto.Items
                 .GroupBy(i => i.ProductId)
                 .Select(g => new
@@ -170,6 +182,67 @@ namespace HNTech.Core.Services.Implementations
             await _db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
 
+            try
+            {
+                await _notificationService.CreateAsync(
+                    new CreateNotificationDto
+                    {
+                        Title = $"Đơn hàng mới {order.OrderCode}",
+                        Body = $"{order.CustomerName} đặt {order.Items.Sum(x => x.Quantity)} SP ({order.TotalAmount:N0}đ • {order.PaymentMethod}).",
+                        Href = "/admin/orders",
+                        Audience = "Admin"
+                    });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Không tạo được thông báo nội bộ cho Order Id={Id} ({Code})",
+                    order.Id,
+                    order.OrderCode);
+            }
+
+            if (_telegramNotifier != null)
+            {
+                try
+                {
+                    var vnTime = TimeZoneInfo.ConvertTimeFromUtc(
+                        order.CreatedAt,
+                        GetVietnamTimeZone());
+
+                    var itemsSummary = string.Join(
+                        ", ",
+                        order.Items.Select(i => $"{i.ProductName} x{i.Quantity}"));
+
+                    await _telegramNotifier.SendOrderAlertAsync(
+                        new OrderAlertMessage(
+                            OrderId: order.Id,
+                            OrderCode: order.OrderCode,
+                            CustomerName: order.CustomerName,
+                            PhoneNumber: order.CustomerPhone,
+                            Email: string.IsNullOrWhiteSpace(order.CustomerEmail)
+                                ? "Không có email"
+                                : order.CustomerEmail,
+                            ShippingAddress: order.ShippingAddress,
+                            PaymentMethod: order.PaymentMethod,
+                            TotalAmount: order.TotalAmount,
+                            ItemCount: order.Items.Sum(i => i.Quantity),
+                            ItemsSummary: itemsSummary,
+                            CreatedAtVn: vnTime,
+                            Note: order.Note
+                        ),
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Không gửi được thông báo Telegram cho Order Id={Id} ({Code})",
+                        order.Id,
+                        order.OrderCode);
+                }
+            }
+
             return (await GetByIdAsync(order.Id, cancellationToken))!;
         }
 
@@ -185,7 +258,6 @@ namespace HNTech.Core.Services.Implementations
             if (order == null)
                 return null;
 
-            // Nếu chuyển sang Cancelled từ trạng thái chưa hủy -> hoàn lại tồn kho
             if (dto.Status == OrderStatus.Cancelled && order.Status != OrderStatus.Cancelled)
             {
                 await RestoreStockAsync(order.Items, cancellationToken);
@@ -268,6 +340,18 @@ namespace HNTech.Core.Services.Implementations
             }
 
             return code;
+        }
+
+        private static TimeZoneInfo GetVietnamTimeZone()
+        {
+            try
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time");
+            }
+            catch
+            {
+                return TimeZoneInfo.FindSystemTimeZoneById("Asia/Ho_Chi_Minh");
+            }
         }
     }
 }

@@ -1,12 +1,12 @@
-﻿using HNTech.Core.AgencyMaster.API.HNTechEdu.Core.Infrastructure;
+﻿using HNTech.Core.Exceptions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using System;
 using System.Linq;
 using System.Net;
-using System.Text.Encodings.Web; // Thêm thư viện này
+using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Unicode; // Thêm thư viện này
+using System.Text.Unicode;
 using System.Threading.Tasks;
 
 namespace HNTech.Core.Exceptions
@@ -47,27 +47,36 @@ namespace HNTech.Core.Exceptions
                 response = new
                 {
                     Success = false,
+                    Code = "VALIDATION_ERROR",
                     Message = "Dữ liệu không hợp lệ",
                     Detail = (string?)null,
-                    // Gộp Field và Error thành một câu duy nhất
                     Errors = valEx.Errors
-                        .GroupBy(e => e.PropertyName) // Nhóm lại để tránh trùng field
-                        .Select(g => new {
+                        .GroupBy(e => e.PropertyName)
+                        .Select(g => new
+                        {
                             Field = g.Key.Replace("Request.", ""),
-                            Error = g.First().ErrorMessage // Chỉ lấy thông báo lỗi chính
+                            Error = g.First().ErrorMessage
                         })
                 };
             }
             else if (exception is BaseException baseEx)
             {
-                statusCode = HttpStatusCode.BadRequest;
-                response = new { Success = false, Message = baseEx.Message, Detail = (string?)null, Errors = (object?)null };
+                statusCode = baseEx.StatusCode;
+                response = new
+                {
+                    Success = false,
+                    Code = baseEx.ErrorCode,
+                    Message = baseEx.Message,
+                    Detail = (string?)null,
+                    Errors = (object?)null
+                };
             }
             else
             {
                 response = new
                 {
                     Success = false,
+                    Code = "INTERNAL_ERROR",
                     Message = _env.IsDevelopment() ? exception.Message : "Đã có lỗi hệ thống xảy ra.",
                     Detail = _env.IsDevelopment() ? exception.StackTrace : null,
                     Errors = (object?)null
@@ -76,11 +85,10 @@ namespace HNTech.Core.Exceptions
 
             context.Response.StatusCode = (int)statusCode;
 
-            // Cấu hình JsonSerializer để hiển thị tiếng Việt và định dạng CamelCase
             var options = new JsonSerializerOptions
             {
                 PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                Encoder = JavaScriptEncoder.Create(UnicodeRanges.All) // QUAN TRỌNG: Sửa lỗi hiển thị chữ
+                Encoder = JavaScriptEncoder.Create(UnicodeRanges.All)
             };
 
             return context.Response.WriteAsync(JsonSerializer.Serialize(response, options));

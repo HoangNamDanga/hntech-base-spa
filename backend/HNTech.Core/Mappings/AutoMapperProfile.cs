@@ -4,6 +4,7 @@ using HNTech.Core.DTOs.Category;
 using HNTech.Core.DTOs.ContactRequest;
 
 using HNTech.Core.DTOs.News;
+using HNTech.Core.DTOs.Notifications;
 using HNTech.Core.DTOs.Orders;
 using HNTech.Core.DTOs.Page;
 using HNTech.Core.DTOs.Products;
@@ -204,6 +205,11 @@ namespace HNTech.Core.Mappings
             .ForMember(
                 dest => dest.Role,
                 opt => opt.MapFrom(src => src.Roles.Select(r => r.Name).FirstOrDefault() ?? "User"));
+            #endregion
+
+            #region Notification
+            CreateMap<Notification, NotificationDto>();
+            CreateMap<CreateNotificationDto, Notification>();
             #endregion
         }
     }
